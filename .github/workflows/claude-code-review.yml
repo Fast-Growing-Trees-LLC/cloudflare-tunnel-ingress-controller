@@ -12,6 +12,8 @@ on:
 
 jobs:
   claude-review:
+    # upstream only: the FGT fork has no CLAUDE_CODE_OAUTH_TOKEN
+    if: github.repository_owner == 'STRRL'
     # Optional: Filter by PR author
     # if: |
     #   github.event.pull_request.user.login == 'external-contributor' ||

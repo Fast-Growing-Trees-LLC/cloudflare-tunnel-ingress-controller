@@ -62,6 +62,29 @@ else
   echo "ok: the default values render no --access flag"
 fi
 
+# autoscaling is opt in, and the autoscaler and the controller must never both
+# own the replica count
+check() {
+  local description="$1" expected="$2" actual="$3"
+  if [[ "${actual}" != "${expected}" ]]; then
+    echo "FAIL: ${description}: expected '${expected}', got '${actual}'"
+    failures=$((failures + 1))
+  else
+    echo "ok: ${description}"
+  fi
+}
+hpa=(--set cloudflared.autoscaling.enabled=true --set cloudflared.autoscaling.minReplicas=3
+  --set cloudflared.replicaCount=7 --set cloudflared.resources.requests.cpu=100m)
+count() { grep -c -- "$1" || true; }
+env_value() { grep -A1 "name: $1\$" | sed -n 's/^ *value: //p'; }
+check "no autoscaler by default" "0" "$(helm template t "${CHART}" | count 'kind: HorizontalPodAutoscaler')"
+check "no autoscaling env by default" "" "$(helm template t "${CHART}" | env_value CLOUDFLARED_AUTOSCALING)"
+check "autoscaling renders one autoscaler" "1" "$(helm template t "${CHART}" "${hpa[@]}" | count 'kind: HorizontalPodAutoscaler')"
+check "autoscaling tells the controller" '"true"' "$(helm template t "${CHART}" "${hpa[@]}" | env_value CLOUDFLARED_AUTOSCALING)"
+check "a new Deployment starts at minReplicas" '"3"' "$(helm template t "${CHART}" "${hpa[@]}" | env_value CLOUDFLARED_REPLICA_COUNT)"
+check "a target without its request is refused" "refused" \
+  "$(helm template t "${CHART}" --set cloudflared.autoscaling.enabled=true >/dev/null 2>&1 && echo rendered || echo refused)"
+
 if [[ "${failures}" -gt 0 ]]; then
   echo "${failures} chart render assertion(s) failed"
   exit 1

@@ -1,0 +1,51 @@
+{{- with .Values.cloudflared.autoscaling }}
+{{- if .enabled }}
+{{- $requests := dig "requests" dict ($.Values.cloudflared.resources | default dict) }}
+{{- if not (or .targetCPUUtilizationPercentage .targetMemoryUtilizationPercentage) }}
+{{- fail "cloudflared.autoscaling needs targetCPUUtilizationPercentage or targetMemoryUtilizationPercentage" }}
+{{- end }}
+{{- if and .targetCPUUtilizationPercentage (not (get $requests "cpu")) }}
+{{- fail "cloudflared.autoscaling.targetCPUUtilizationPercentage needs cloudflared.resources.requests.cpu" }}
+{{- end }}
+{{- if and .targetMemoryUtilizationPercentage (not (get $requests "memory")) }}
+{{- fail "cloudflared.autoscaling.targetMemoryUtilizationPercentage needs cloudflared.resources.requests.memory" }}
+{{- end }}
+{{- if gt (int .minReplicas) (int .maxReplicas) }}
+{{- fail "cloudflared.autoscaling.minReplicas must not exceed maxReplicas" }}
+{{- end }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: controlled-cloudflared-connector
+  labels:
+    {{- include "cloudflare-tunnel-ingress-controller.labels" $ | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: controlled-cloudflared-connector
+  minReplicas: {{ .minReplicas }}
+  maxReplicas: {{ .maxReplicas }}
+  metrics:
+    {{- if .targetCPUUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .targetCPUUtilizationPercentage }}
+    {{- end }}
+    {{- if .targetMemoryUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ .targetMemoryUtilizationPercentage }}
+    {{- end }}
+  {{- with .behavior }}
+  behavior:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}
