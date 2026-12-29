@@ -109,7 +109,13 @@ spec:
             - name: CLOUDFLARED_IMAGE_PULL_POLICY
               value: {{ .Values.cloudflared.image.pullPolicy | quote }}
             - name: CLOUDFLARED_REPLICA_COUNT
+              {{- if .Values.cloudflared.autoscaling.enabled }}
+              value: {{ .Values.cloudflared.autoscaling.minReplicas | quote }}
+            - name: CLOUDFLARED_AUTOSCALING
+              value: "true"
+              {{- else }}
               value: {{ .Values.cloudflared.replicaCount | quote }}
+              {{- end }}
           ports:
             - name: metrics
               containerPort: {{ .Values.metrics.port }}

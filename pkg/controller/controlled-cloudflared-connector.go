@@ -40,8 +40,11 @@ type CloudflaredConfig struct {
 	Image           string
 	ImagePullPolicy string
 	Replicas        int32
-	Protocol        string
-	ExtraArgs       []string
+	// Autoscaling hands the replica count of an existing connector Deployment
+	// to an external autoscaler: Replicas then only seeds a new Deployment.
+	Autoscaling bool
+	Protocol    string
+	ExtraArgs   []string
 	// Customization holds the pod template customization loaded from the
 	// deployment config file, nil means no customization.
 	Customization *CloudflaredDeploymentConfig
@@ -168,7 +171,7 @@ func CreateOrUpdateControlledCloudflared(
 		existingDeployment := &list.Items[0]
 
 		needsUpdate := false
-		if *existingDeployment.Spec.Replicas != config.Replicas {
+		if !config.Autoscaling && *existingDeployment.Spec.Replicas != config.Replicas {
 			needsUpdate = true
 		}
 
@@ -200,6 +203,11 @@ func CreateOrUpdateControlledCloudflared(
 				tokenSecretVersion: tokenSecretVersion,
 				namespace:          namespace,
 			}.build()
+			if config.Autoscaling {
+				// any other drift still rewrites the spec, so carry the
+				// autoscaler's count over instead of resetting it
+				updatedDeployment.Spec.Replicas = existingDeployment.Spec.Replicas
+			}
 			existingDeployment.Spec = updatedDeployment.Spec
 			if existingDeployment.Annotations == nil {
 				existingDeployment.Annotations = map[string]string{}

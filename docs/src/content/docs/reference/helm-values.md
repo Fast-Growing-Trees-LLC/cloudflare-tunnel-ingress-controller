@@ -54,6 +54,10 @@ The chart writes these values to the deployment customization file consumed by t
 | --------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cloudflared.image.tag`                 | `latest` | Image tag for managed cloudflared connector pods.                                                                                                                                   |
 | `cloudflared.replicaCount`              | `1`      | Number of cloudflared connector pods maintaining the tunnel.                                                                                                                        |
+| `cloudflared.autoscaling.enabled` | `false` | Render a HorizontalPodAutoscaler for the connector and stop managing its replica count. `cloudflared.replicaCount` is then ignored. |
+| `cloudflared.autoscaling.minReplicas`, `.maxReplicas` | `2`, `5` | Replica bounds. |
+| `cloudflared.autoscaling.targetCPUUtilizationPercentage`, `.targetMemoryUtilizationPercentage` | `80`, unset | Targets, relative to `cloudflared.resources.requests`. Each target needs its request set. |
+| `cloudflared.autoscaling.behavior` | `{}` | Passed through to the autoscaler. |
 | `cloudflared.extraArgs`                 | `[]`     | Extra arguments passed to cloudflared, such as `--post-quantum`.                                                                                                                    |
 | `cloudflared.resources`                 | `{}`     | Container resource requests and limits.                                                                                                                                             |
 | `cloudflared.securityContext`           | `{}`     | Kubernetes container security context for the cloudflared container.                                                                                                                |

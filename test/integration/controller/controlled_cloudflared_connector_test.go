@@ -343,4 +343,49 @@ var _ = Describe("CreateOrUpdateControlledCloudflared", func() {
 		Expect(updatedSecretVersion).To(Equal(secret.ResourceVersion))
 		Expect(updatedSecretVersion).NotTo(Equal(initialSecretVersion))
 	})
+
+	It("should leave the replica count to the autoscaler when autoscaling is on", func() {
+		namespaceFixtures := fixtures.NewKubernetesNamespaceFixtures(testNamespace, kubeClient)
+		ns, err := namespaceFixtures.Start(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		defer func() {
+			Expect(namespaceFixtures.Stop(ctx)).To(Succeed())
+		}()
+
+		mockTunnelClient := &MockTunnelClient{
+			FetchTunnelTokenFunc: func(ctx context.Context) (string, error) {
+				return "mock-token", nil
+			},
+		}
+		key := types.NamespacedName{Namespace: ns, Name: "controlled-cloudflared-connector"}
+		deployment := &appsv1.Deployment{}
+		config := baseConfig()
+		config.Autoscaling = true
+
+		By("seeding a new deployment with the configured count")
+		Expect(controller.CreateOrUpdateControlledCloudflared(ctx, kubeClient, mockTunnelClient, ns, config)).To(Succeed())
+		Expect(kubeClient.Get(ctx, key, deployment)).To(Succeed())
+		Expect(*deployment.Spec.Replicas).To(Equal(int32(2)))
+
+		By("keeping a count set by the autoscaler")
+		scaled := int32(4)
+		deployment.Spec.Replicas = &scaled
+		Expect(kubeClient.Update(ctx, deployment)).To(Succeed())
+		Expect(controller.CreateOrUpdateControlledCloudflared(ctx, kubeClient, mockTunnelClient, ns, config)).To(Succeed())
+		Expect(kubeClient.Get(ctx, key, deployment)).To(Succeed())
+		Expect(*deployment.Spec.Replicas).To(Equal(int32(4)))
+
+		By("keeping it when other drift rewrites the spec")
+		config.Image = "cloudflare/cloudflared:other"
+		Expect(controller.CreateOrUpdateControlledCloudflared(ctx, kubeClient, mockTunnelClient, ns, config)).To(Succeed())
+		Expect(kubeClient.Get(ctx, key, deployment)).To(Succeed())
+		Expect(deployment.Spec.Template.Spec.Containers[0].Image).To(Equal("cloudflare/cloudflared:other"))
+		Expect(*deployment.Spec.Replicas).To(Equal(int32(4)))
+
+		By("taking the count back when autoscaling is turned off")
+		config.Autoscaling = false
+		Expect(controller.CreateOrUpdateControlledCloudflared(ctx, kubeClient, mockTunnelClient, ns, config)).To(Succeed())
+		Expect(kubeClient.Get(ctx, key, deployment)).To(Succeed())
+		Expect(*deployment.Spec.Replicas).To(Equal(int32(2)))
+	})
 })
